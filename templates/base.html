@@ -18,6 +18,9 @@
       <a href="{% url 'login' %}">Zaloguj</a>
     {% endif %}
   </nav>
+  <div>
+    <a href="{% url 'signup' %}">Create new account</a>
+  </div>
   {% if messages %}
     <ul>
       {% for message in messages %}<li>{{ message }}</li>{% endfor %}
