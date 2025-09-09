@@ -6,6 +6,7 @@
 </head>
 <body>
   <nav>
+    <a href="{% url 'home' %}">Home</a> <br>
     {% if user.is_authenticated %}
       Zalogowany jako {{ user.username }} |
 
