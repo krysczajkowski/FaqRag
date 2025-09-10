@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+  <h2>Moje dokumenty</h2>
+  <p><a href="{% url 'doc_upload' %}">+ Dodaj PDF</a></p>
+  <ul>
+    {% for d in documents %}
+      <li>
+        {{ d.created_at|date:"Y-m-d H:i" }} — {{ d.title|default:d.file.name }}
+        {% if d.file %}
+          — <a href="{{ d.file.url }}">pobierz</a>
+        {% endif %}
+      </li>
+    {% empty %}
+      <li>Brak dokumentów.</li>
+    {% endfor %}
+  </ul>
+{% endblock %}
