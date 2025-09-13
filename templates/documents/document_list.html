@@ -9,6 +9,7 @@
         {% if d.file %}
           — <a href="{% url 'doc_edit' d.pk %}">edytuj</a>
           — <a href="{{ d.file.url }}">pobierz</a>
+          — <a href="{% url 'doc_delete' d.pk %}">usuń</a>
         {% endif %}
       </li>
     {% empty %}

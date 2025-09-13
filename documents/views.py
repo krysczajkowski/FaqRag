@@ -1,7 +1,7 @@
 from django.shortcuts import render
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.urls import reverse_lazy
-from django.views.generic import CreateView, ListView, UpdateView
+from django.views.generic import CreateView, ListView, UpdateView, DeleteView
 from .forms import DocumentForm, DocumentTitleForm
 from .models import Document
 
@@ -43,3 +43,11 @@ class MyDocumentListView(LoginRequiredMixin, ListView):
     def get_queryset(self):
         return Document.objects.filter(user=self.request.user).order_by('-created_at')
     
+
+class DocumentDeleteView(LoginRequiredMixin, DeleteView):
+    model = DeleteView
+    success_url = reverse_lazy('doc_list')
+    template_name = 'documents/document_confirm_delete.html'
+
+    def get_queryset(self):
+        return Document.objects.filter(user=self.request.user)
