@@ -1,7 +1,7 @@
 from django.shortcuts import render
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.urls import reverse_lazy
-from django.views.generic import CreateView, ListView, UpdateView, DeleteView
+from django.views.generic import CreateView, ListView, UpdateView, DeleteView, DetailView
 from .forms import DocumentForm, DocumentTitleForm
 from .models import Document
 
@@ -51,3 +51,17 @@ class DocumentDeleteView(LoginRequiredMixin, DeleteView):
 
     def get_queryset(self):
         return Document.objects.filter(user=self.request.user)
+    
+
+class ChatPageView(LoginRequiredMixin, DetailView):
+    model=Document
+    template_name = "documents/chat.html"
+    context_object_name = "document"
+
+    def get_queryset(self):
+        return Document.objects.filter(user=self.request.user)
+    
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['page_title'] = "Czatuj z PDF"
+        return ctx

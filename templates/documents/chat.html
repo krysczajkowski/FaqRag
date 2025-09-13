@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+  <h2>{{ page_title }} — {{ document.title|default:document.file.name }}</h2>
+
+  <!-- Miejsce na historię rozmowy (na razie puste) -->
+  <div id="messages" style="border:1px solid #ddd; padding:1rem; min-height:150px;">
+    <em>Brak wiadomości. Zacznij rozmowę niżej.</em>
+  </div>
+
+  <!-- Formularz pytania -->
+  <form onsubmit="return false;" style="margin-top:1rem;">
+    <label for="question">Pytanie do AI na podstawie tego PDF:</label><br>
+    <textarea id="question" rows="3" style="width:100%;" placeholder="Np. Podsumuj rozdział 2..."></textarea>
+    <button type="button" disabled style="margin-top:.5rem;">Wyślij </button>
+  </form>
+
+  <p style="margin-top:1rem;">
+    <a href="{% url 'doc_list' %}">← Wróć do listy dokumentów</a>
+  </p>
+{% endblock %}
