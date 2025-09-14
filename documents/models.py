@@ -21,3 +21,36 @@ def delete_file_on_document_delete(sender, instance, **kwargs):
     """
     if instance.file:
         instance.file.delete(save=False)
+
+
+class ChatSession(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chat_sessions")
+    document = models.ForeignKey('Document', on_delete=models.CASCADE, related_name="chat_sessions")
+    title = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at']
+
+    def __str__(self):
+        return self.title or f"Sesja #{self.pk} - {self.document}"
+    
+class Message(models.Model):
+    ROLE_CHOICES = [
+        ('user', 'User'),
+        ('assistant', 'Assistant'),
+        ('system', 'System'),
+    ]
+    session = models.ForeignKey(ChatSession, on_delete=models.CASCADE, related_name="messages")
+    role = models.CharField(max_length=10, choices=ROLE_CHOICES)
+    text = models.TextField()
+    sources = models.JSONField(blank=True, null=True) # List of fragments or quotes from RAG
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at'] 
+
+    def __str__(self):
+        return f"[{self.role}] {self.text[:40]}"
+
