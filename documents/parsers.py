@@ -35,42 +35,60 @@ def merge_pages(pdf_path:str | Path):
     return {'full_text': full_text, 'page_end_positions': page_end_positions}
 
 
-def extract_and_chunk(full_text, page_end_positions, chunk_size):
+def extract_and_chunk(full_text, page_end_positions, chunk_size, overlap_words):
     if not full_text:
         return []
 
+    # Overlap should be at least 0
+    overlap_words = max(0, overlap_words)
+
+    # List of words indexes
     words = []
     start_idx = 0
     word_flag = False
     for current_idx, letter in enumerate(full_text):
         if not letter.isspace() and not word_flag:
-            # Ustawiamy początek słowa
+            # Set the beginning of the word
             start_idx = current_idx
             word_flag = True
 
         elif letter.isspace() and word_flag:
-            # Ustawiamy koniec słowa
+            # Set the end of the word
             if current_idx > start_idx:
                 word = [start_idx, current_idx]
                 word_flag = False
                 words.append(word)
     
-    # Dodaje ostatnie słowo
+    # Add the last word
     if word_flag and start_idx < len(full_text):
         word = [start_idx, len(full_text)]
         words.append(word)
 
-    # Stwórz chunki z całych słow
     chunks = []
-    chunk = []
+    idx_start = 0 # Index of the first word
+    i = 0
+    while i < len(words):
+        # Chunk limit reached with current word
+        if(words[i][1] - words[idx_start][0] > chunk_size):
+            if i == idx_start:
+                # Edge case - add only one word and skip the overlap
+                chunks.append([words[i][0], words[i][1]])
+                i += 1
+                idx_start = i
+                continue
 
-    # Tworze chunki lekko wieksze niz chunk_size
-    for iteration, word in enumerate(words):
-        chunk.append(word)
+            # Add chunk without the current word
+            chunks.append([words[idx_start][0], words[i-1][1]])
 
-        if (chunk[-1][1] - chunk[0][0] >= chunk_size) or iteration == len(words)-1:
-            chunks.append([chunk[0][0], chunk[-1][1]]) # [start, end_exclusive]
-            chunk = []
+            count = i - idx_start
+            effective_overlap = min(overlap_words, count -1)
+            i = idx_start = i - effective_overlap
+            continue
+        i += 1
+
+    if idx_start < i:
+        # Add the last chunk
+        chunks.append([words[idx_start][0], words[i-1][1]])
 
     results = []
     for chunk in chunks:
