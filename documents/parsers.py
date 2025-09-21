@@ -1,6 +1,7 @@
 from pathlib import Path
 from pypdf import PdfReader
 import math
+import bisect
 
 def extract_text_with_pages(pdf_path:str | Path):
     """
@@ -19,7 +20,6 @@ def extract_text_with_pages(pdf_path:str | Path):
 def merge_pages(pdf_path:str | Path):
     texts = []
     for (num, text) in extract_text_with_pages(pdf_path): 
-        text = text.strip()
         texts.append(text)
 
     full_text = " ".join(texts)
@@ -64,6 +64,9 @@ def extract_and_chunk(full_text, page_end_positions, chunk_size, overlap_words):
         word = [start_idx, len(full_text)]
         words.append(word)
 
+    if not words:
+        return []
+
     chunks = []
     idx_start = 0 # Index of the first word
     i = 0
@@ -95,19 +98,12 @@ def extract_and_chunk(full_text, page_end_positions, chunk_size, overlap_words):
         result = {}
         result['text'] = full_text[chunk[0]:chunk[1]]
 
-        # Set default values 
-        result['page_from'] = 1
-        result['page_to'] = len(page_end_positions)
+        n = len(page_end_positions)
+        page_from = bisect.bisect_right(page_end_positions, chunk[0]) + 1
+        result['page_from'] = min(max(1, page_from), n)
 
-        for position_idx, position in enumerate(page_end_positions):
-            if chunk[0] < position:
-                result['page_from'] = position_idx + 1 # Pages should start from 1, not 0
-                break
-
-        for position_idx, position in enumerate(page_end_positions):
-            if chunk[1] <= position:
-                result['page_to'] = position_idx + 1 # Pages should start from 1, not 0
-                break
+        page_to = bisect.bisect_left(page_end_positions, chunk[1]) + 1
+        result['page_to'] = min(max(1, page_to), n)
 
         results.append(result)
 
