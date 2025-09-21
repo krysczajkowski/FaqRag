@@ -2,17 +2,26 @@ from pathlib import Path
 from pypdf import PdfReader
 import math
 import bisect
+import re
+
+def pre_clean(text):
+    clean_text = re.sub(r"(?<=\w)-\s*(?:\r?\n|\r)\s*(?=\w)", "", text)
+    clean_text = re.sub(r"\u00AD", "", clean_text)
+    clean_text = re.sub(r"(?:\r\n|\r|\n|\t)+", " ", clean_text)
+    clean_text = re.sub(r"\u00A0", " ", clean_text)
+    clean_text = re.sub(r"[\u200B-\u200D\uFEFF]", "", clean_text)
+    clean_text = re.sub(r"[ ]{2,}", " ", clean_text)
+    clean_text = clean_text.strip()
+    return clean_text
 
 def extract_text_with_pages(pdf_path:str | Path):
-    """
-    wejście: ścieżka do pliku PDF,
-    wyjście: lista krotek (numer_strony, tekst).
-    """
     reader = PdfReader(str(pdf_path))
     result = []
     page_num = 1
     for page in reader.pages:
-        result.append((page_num, (page.extract_text() or "").strip()))
+        raw = page.extract_text() or ""
+        clean_text = pre_clean(raw)
+        result.append((page_num, (clean_text)))
         page_num += 1
     
     return result
