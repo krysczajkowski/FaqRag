@@ -1,11 +1,22 @@
-from django.contrib import admin
-from .models import Document, ChatSession, Message
+from django.contrib import admin, messages
+from .models import Document, ChatSession, Message, DocumentChunk
+from .services import build_chunks_for_document
 
 @admin.register(Document)
 class DocumentAdmin(admin.ModelAdmin):
     list_display = ('title', 'user')
     list_filter = ('user', 'title')
     search_fields = ('title', )
+    actions = ["rebuild_chunks"]
+
+    @admin.action(description="Rebuild chunks for selected documents")
+    def rebuild_chunks(self, request, queryset):
+        # Queryset dostarcza django - to zestaw zaznaczonych elementów w admin
+        total_chunks = 0
+        for doc in queryset:
+            n = build_chunks_for_document(doc)
+            total_chunks += n
+        messages.success(request, f"Created {total_chunks} chunks.")
 
 @admin.register(ChatSession)
 class ChatSessionAdmin(admin.ModelAdmin):
@@ -20,3 +31,6 @@ class MessageAdmin(admin.ModelAdmin):
     search_fields = ('text', )
 
 
+@admin.register(DocumentChunk)
+class DocumentChunk(admin.ModelAdmin):
+    list_filter = ('document', )

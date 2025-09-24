@@ -44,9 +44,16 @@ def merge_pages(pdf_path:str | Path):
     return {'full_text': full_text, 'page_end_positions': page_end_positions}
 
 
-def extract_and_chunk(full_text, page_end_positions, chunk_size, overlap_words):
-    if not full_text:
-        return []
+def extract_and_chunk(pdf_path: str | Path, chunk_size: int = 800, overlap_words: int = 10):
+    """
+    Splits given pdf into chunks
+    pdf_path: path to the pdf
+    chunk_size: Number of charactes in a chunk
+    overlap_words: Number of WORDS to be overlaped in chunks
+    """
+    merged_pages = merge_pages(pdf_path)
+    full_text = merged_pages['full_text']
+    page_end_positions = merged_pages['page_end_positions']
 
     # Overlap should be at least 0
     overlap_words = max(0, overlap_words)

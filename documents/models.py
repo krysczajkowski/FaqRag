@@ -54,3 +54,18 @@ class Message(models.Model):
     def __str__(self):
         return f"[{self.role}] {self.text[:40]}"
 
+
+class DocumentChunk(models.Model):
+    document = models.ForeignKey("Document", on_delete=models.CASCADE, related_name='chunks')
+    index = models.PositiveIntegerField()
+    page_from = models.PositiveIntegerField()
+    page_to = models.PositiveIntegerField()
+    text = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = (('document', 'index'), )
+        ordering = ['index']
+    
+    def __str__(self):
+        return f"{self.document.title} | Chunk {self.index} (p.{self.page_from}-{self.page_to})"
