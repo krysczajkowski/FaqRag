@@ -1,4 +1,3 @@
-
 from .models import Document, DocumentChunk
 from .services import build_chunks_for_document
 from langchain_core.documents import Document as LCDocument
@@ -52,11 +51,6 @@ def build_indexes_for_document(document: Document) -> int:
         }
         langchain_docs.append(LCDocument(page_content=chunk.text, metadata=metadata))
         langchain_ids.append(f"{document.pk}-{chunk.index}")
-
-    # Delete previous indexes if exist
-    persist = _get_persist_path(document)
-    if persist.exists():
-        shutil.rmtree(persist)
 
     # Create vector store and add elements
     vector_store = _get_vector_store(document)
