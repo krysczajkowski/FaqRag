@@ -1,0 +1,124 @@
+from .models import Document
+from .rag_index import _get_persist_path, get_retriever, build_indexes_for_document, query_vector_db
+from langchain_core.runnables import RunnablePassthrough, RunnableLambda
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.runnables.history import RunnableWithMessageHistory
+from langchain_core.messages.utils import count_tokens_approximately
+from langchain_core.messages import trim_messages
+from langchain.chat_models import init_chat_model
+from pathlib import Path
+from langchain_core.chat_history import InMemoryChatMessageHistory
+from django.conf import settings
+
+_store = {}
+
+def ensure_index(document: Document):
+    """
+    Check if index for the document exists in indexes folder
+    """
+    path = Path(_get_persist_path(document))
+    
+    if not path.is_dir() or not any(path.iterdir()):
+        # Rebuild indexes
+        build_indexes_for_document(document)
+
+    if query_vector_db(document, "test", k=1) == []:
+        return False
+
+    return True
+    
+def get_context(payload) -> str:
+    question = payload.get('input', "")
+    document = payload.get('document')
+
+    # Get related chunks for user's question
+    retriever = get_retriever(document, k=settings.NUM_CONTEXT_CHUNKS)
+    related_chunks = retriever.invoke(question)
+
+    # No related documents regard this question -> don't call LLM
+    if len(related_chunks) <= 0:
+        payload['context'] = 'No context'
+        # payload['no_context'] = True
+        # return payload
+    
+    texts = []
+    for chunk in related_chunks:
+        texts.append(chunk.page_content)
+
+    payload['context'] = "\n".join(texts)
+
+    return payload
+
+# def no_context_response(payload, config=None):
+#     """
+#     Set response if LLM does not get called because of no info in document
+#     """
+#     payload["response"] = "Sorry, I cannot answer — no info in the doc."
+#     return payload
+
+def count_tokens(messages):
+    return count_tokens_approximately(messages)
+
+def trim_history(payload):
+    current_limit = int(128000*0.8)
+    chat_history = payload.get("chat_history", [])
+
+    trimmed = trim_messages(
+        chat_history,
+        max_tokens=current_limit,
+        token_counter=count_tokens,
+        strategy='last',
+        include_system=True,
+        start_on="human",
+    )
+    payload['chat_history'] = trimmed
+    return payload
+
+def get_history(session_id: str):
+    """
+    Return chat history for current session
+    """ 
+    return _store.setdefault(session_id, InMemoryChatMessageHistory())
+
+def return_doc(payload, config):
+    configurable = config.get("configurable", {})
+    doc_pk = configurable.get('doc_pk')
+    doc = Document.objects.get(pk=doc_pk)
+    payload['document'] = doc
+
+    return payload
+
+def chat_model(document: Document):
+    # Ensure if index exists
+    if not ensure_index(document):
+        return {'content': 'Error'}
+
+    model = init_chat_model("gpt-4o-mini", model_provider="openai", temperature=0)
+    cfg = {"configurable": {"session_id": "abc123", "doc_pk": document.pk}}
+
+    # Add data to chain
+    get_document = RunnableLambda(return_doc) # Lambda has to return payload
+    context_assign = RunnableLambda(get_context)
+    pruner = RunnableLambda(trim_history)
+    get_prompt = ChatPromptTemplate.from_messages([
+        ("system", "You are a helpful assistant. Answer shortly."),
+        ("system", "Use ONLY this context to answer:\n\n{context}\n\n"),
+        MessagesPlaceholder("chat_history"),
+        ("human", "{input}")
+    ])
+
+    chain = get_document | context_assign | pruner | get_prompt | model
+
+    chat_llm = RunnableWithMessageHistory(
+        chain, get_history,
+        history_messages_key="chat_history",
+        input_messages_key="input"
+    )
+
+    while True:
+        user_input = input("User: ")
+        if user_input == "quit":
+            break
+        else:
+            result = chat_llm.invoke({"input": user_input}, config=cfg)
+            print(f"AI: {result.content}")
