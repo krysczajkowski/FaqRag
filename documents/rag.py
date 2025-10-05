@@ -82,13 +82,20 @@ def get_history(session_id: str):
 def return_doc(payload, config):
     configurable = config.get("configurable", {})
     doc_pk = configurable.get('doc_pk')
-    doc = Document.objects.get(pk=doc_pk)
-    payload['document'] = doc
+    try:
+        doc = Document.objects.get(pk=doc_pk)
+        payload['document'] = doc
+    except Document.DoesNotExist:
+        payload['no_document'] = True
 
     return payload
 
 def respond_no_context(payload, config=None):
     text = "PDF does not include an answer to your question."
+    return AIMessage(content=text)
+
+def respond_no_document(payload, config=None):
+    text = "Sorry, document not found."
     return AIMessage(content=text)
 
 def chat_model(document: Document):
@@ -110,20 +117,23 @@ def chat_model(document: Document):
         ("human", "{input}")
     ])
 
-    # Chain that is active when context for user's question exists
-    chain_2 = pruner | get_prompt | model
-
+   
     # Branch in chain - if no context, don't ask LLM
     check_if_context = RunnableBranch(
         (lambda payload, config: payload.get('no_context', False), RunnableLambda(respond_no_context)),
-        chain_2
+        pruner | get_prompt | model  # Chain that is active when context for user's question exists
     )
 
-    # Chain until check if context for user question exists
-    chain_1 = get_document | context_assign | check_if_context
+    check_if_document = RunnableBranch(
+        (lambda payload, config: payload.get('no_document', False), RunnableLambda(respond_no_document)),
+        context_assign | check_if_context # Continuation of the chain
+    )
+
+    # Start of the chain (process after getting question)
+    starting_chain = get_document | check_if_document
 
     chat_llm = RunnableWithMessageHistory(
-        chain_1, get_history,
+        starting_chain, get_history,
         history_messages_key="chat_history",
         input_messages_key="input"
     )
