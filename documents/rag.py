@@ -1,10 +1,11 @@
 from .models import Document
 from .rag_index import _get_persist_path, get_retriever, build_indexes_for_document, query_vector_db
 from langchain_core.runnables import RunnablePassthrough, RunnableLambda
+from langchain_core.runnables.branch import RunnableBranch
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_core.messages.utils import count_tokens_approximately
-from langchain_core.messages import trim_messages
+from langchain_core.messages import trim_messages, AIMessage
 from langchain.chat_models import init_chat_model
 from pathlib import Path
 from langchain_core.chat_history import InMemoryChatMessageHistory
@@ -37,24 +38,22 @@ def get_context(payload) -> str:
 
     # No related documents regard this question -> don't call LLM
     if len(related_chunks) <= 0:
-        payload['context'] = 'No context'
-        # payload['no_context'] = True
-        # return payload
+        payload['no_context'] = True
+        return payload
     
     texts = []
     for chunk in related_chunks:
         texts.append(chunk.page_content)
 
     payload['context'] = "\n".join(texts)
-
     return payload
 
-# def no_context_response(payload, config=None):
-#     """
-#     Set response if LLM does not get called because of no info in document
-#     """
-#     payload["response"] = "Sorry, I cannot answer — no info in the doc."
-#     return payload
+def no_context_response(payload, config=None):
+    """
+    Set response if LLM does not get called because of no info in document
+    """
+    payload["response"] = "Sorry, I cannot answer — no info in the doc."
+    return payload
 
 def count_tokens(messages):
     return count_tokens_approximately(messages)
@@ -88,6 +87,10 @@ def return_doc(payload, config):
 
     return payload
 
+def respond_no_context(payload, config=None):
+    text = "PDF does not include an answer to your question."
+    return AIMessage(content=text)
+
 def chat_model(document: Document):
     # Ensure if index exists
     if not ensure_index(document):
@@ -107,10 +110,20 @@ def chat_model(document: Document):
         ("human", "{input}")
     ])
 
-    chain = get_document | context_assign | pruner | get_prompt | model
+    # Chain that is active when context for user's question exists
+    chain_2 = pruner | get_prompt | model
+
+    # Branch in chain - if no context, don't ask LLM
+    check_if_context = RunnableBranch(
+        (lambda payload, config: payload.get('no_context', False), RunnableLambda(respond_no_context)),
+        chain_2
+    )
+
+    # Chain until check if context for user question exists
+    chain_1 = get_document | context_assign | check_if_context
 
     chat_llm = RunnableWithMessageHistory(
-        chain, get_history,
+        chain_1, get_history,
         history_messages_key="chat_history",
         input_messages_key="input"
     )
