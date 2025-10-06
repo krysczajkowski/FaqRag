@@ -13,7 +13,7 @@ from django.conf import settings
 
 _store = {}
 
-def ensure_index(document: Document):
+def ensure_index(document: Document) -> bool:
     """
     Check if index for the document exists in indexes folder
     """
@@ -21,9 +21,19 @@ def ensure_index(document: Document):
     
     if not path.is_dir() or not any(path.iterdir()):
         # Rebuild indexes
-        build_indexes_for_document(document)
+        try:
+            build_indexes_for_document(document)
+        except Exception as e:
+            print(f"Ensure index error: {e}")
+            return False
 
-    if query_vector_db(document, "test", k=1) == []:
+    try:
+        results = query_vector_db(document, "test", k=1)
+    except Exception as e:
+        print(f"Ensure index error: {e}")
+        return False
+
+    if results == []:
         return False
 
     return True
@@ -42,10 +52,14 @@ def get_context(payload) -> str:
         return payload
     
     texts = []
+    pages = set()
     for chunk in related_chunks:
+        pages.add(chunk.metadata['page_from'])
+        pages.add(chunk.metadata['page_to'])
         texts.append(chunk.page_content)
 
     payload['context'] = "\n".join(texts)
+    payload['context_pages'] = list(pages)
     return payload
 
 def no_context_response(payload, config=None):
@@ -101,6 +115,7 @@ def respond_no_document(payload, config=None):
 def chat_model(document: Document):
     # Ensure if index exists
     if not ensure_index(document):
+        # AIMessage(content="Error: cannot build index")
         return {'content': 'Error'}
 
     model = init_chat_model("gpt-4o-mini", model_provider="openai", temperature=0)
@@ -113,11 +128,11 @@ def chat_model(document: Document):
     get_prompt = ChatPromptTemplate.from_messages([
         ("system", "You are a helpful assistant. Answer shortly."),
         ("system", "Use ONLY this context to answer:\n\n{context}\n\n"),
+        ("system", "Context was found on pages: {context_pages}. Always return them in your answer"),
         MessagesPlaceholder("chat_history"),
         ("human", "{input}")
     ])
 
-   
     # Branch in chain - if no context, don't ask LLM
     check_if_context = RunnableBranch(
         (lambda payload, config: payload.get('no_context', False), RunnableLambda(respond_no_context)),
