@@ -1,6 +1,7 @@
 from .models import Document
 from .rag_index import _get_persist_path, get_retriever, build_indexes_for_document, query_vector_db
 from langchain_core.runnables import RunnablePassthrough, RunnableLambda
+from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
 from langchain_core.runnables.branch import RunnableBranch
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.runnables.history import RunnableWithMessageHistory
@@ -59,14 +60,11 @@ def get_context(payload) -> str:
         texts.append(chunk.page_content)
 
     payload['context'] = "\n".join(texts)
-    payload['context_pages'] = list(pages)
-    return payload
+    payload['context_pages'] = sorted(pages)
 
-def no_context_response(payload, config=None):
-    """
-    Set response if LLM does not get called because of no info in document
-    """
-    payload["response"] = "Sorry, I cannot answer — no info in the doc."
+    print("===PAYLOAD_GET_CTX===")
+    print(payload)
+    print("======\n")
     return payload
 
 def count_tokens(messages):
@@ -81,10 +79,14 @@ def trim_history(payload):
         max_tokens=current_limit,
         token_counter=count_tokens,
         strategy='last',
-        include_system=True,
+        include_system=False,
         start_on="human",
     )
     payload['chat_history'] = trimmed
+
+    print("===PAYLOAD_TRIM_HIST===")
+    print(payload)
+    print("======\n")
     return payload
 
 def get_history(session_id: str):
@@ -106,11 +108,50 @@ def return_doc(payload, config):
 
 def respond_no_context(payload, config=None):
     text = "PDF does not include an answer to your question."
-    return AIMessage(content=text)
+    return {"output": AIMessage(content=text)}
 
 def respond_no_document(payload, config=None):
     text = "Sorry, document not found."
-    return AIMessage(content=text)
+    return {"output": AIMessage(content=text)}
+
+def run_model_with_payload(payload, config):
+    # Init model
+    model = init_chat_model("gpt-4o-mini", model_provider="openai", temperature=0)
+
+    # Download history and current user's question
+    messages = payload.get("messages", [])
+    output = model.invoke(messages, config=config)
+
+    return {
+        "output": output,
+        "context_pages": payload.get("context_pages", [])
+    }
+
+def build_prompt_with_payload(payload, config):
+    messages = []
+
+    # Download data
+    user_question = payload.get("input", "")
+    context = payload.get("context", "")
+    context_pages = payload.get("context_pages", "")
+
+    # Add system prompt
+    messages.append(SystemMessage(content='You are a helpful assistant. Answer shortly.'))
+    messages.append(SystemMessage(content=f"Use ONLY this context to answer:\n\n{context}\n\n"))
+    messages.append(SystemMessage(content=f"Context was found on pages: {context_pages}. Always return them in your answer"))
+
+    # Add chat history to messages
+    chat_history = payload.get("chat_history", [])
+    for message in chat_history:
+        messages.append(message)
+
+    # Add current question
+    messages.append(HumanMessage(content=user_question))
+
+    # Add whole conversation to payload
+    payload['messages'] = messages
+
+    return payload
 
 def chat_model(document: Document):
     # Ensure if index exists
@@ -118,39 +159,28 @@ def chat_model(document: Document):
         # AIMessage(content="Error: cannot build index")
         return {'content': 'Error'}
 
-    model = init_chat_model("gpt-4o-mini", model_provider="openai", temperature=0)
     cfg = {"configurable": {"session_id": "abc123", "doc_pk": document.pk}}
-
-    # Add data to chain
-    get_document = RunnableLambda(return_doc) # Lambda has to return payload
-    context_assign = RunnableLambda(get_context)
-    pruner = RunnableLambda(trim_history)
-    get_prompt = ChatPromptTemplate.from_messages([
-        ("system", "You are a helpful assistant. Answer shortly."),
-        ("system", "Use ONLY this context to answer:\n\n{context}\n\n"),
-        ("system", "Context was found on pages: {context_pages}. Always return them in your answer"),
-        MessagesPlaceholder("chat_history"),
-        ("human", "{input}")
-    ])
 
     # Branch in chain - if no context, don't ask LLM
     check_if_context = RunnableBranch(
         (lambda payload, config: payload.get('no_context', False), RunnableLambda(respond_no_context)),
-        pruner | get_prompt | model  # Chain that is active when context for user's question exists
+        RunnableLambda(trim_history) | RunnableLambda(build_prompt_with_payload) | RunnableLambda(run_model_with_payload)
     )
 
+    # Branch in chain - check if document exists
     check_if_document = RunnableBranch(
         (lambda payload, config: payload.get('no_document', False), RunnableLambda(respond_no_document)),
-        context_assign | check_if_context # Continuation of the chain
+        RunnableLambda(get_context) | check_if_context # Continuation of the chain
     )
 
     # Start of the chain (process after getting question)
-    starting_chain = get_document | check_if_document
+    starting_chain = RunnableLambda(return_doc) | check_if_document
 
     chat_llm = RunnableWithMessageHistory(
         starting_chain, get_history,
         history_messages_key="chat_history",
-        input_messages_key="input"
+        input_messages_key="input",
+        output_messages_key="output"
     )
 
     while True:
@@ -159,4 +189,5 @@ def chat_model(document: Document):
             break
         else:
             result = chat_llm.invoke({"input": user_input}, config=cfg)
-            print(f"AI: {result.content}")
+            print(f"AI: {result['output'].content}")
+            print(f"Source page numbers: {result['context_pages']}")
