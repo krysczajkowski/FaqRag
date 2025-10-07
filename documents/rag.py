@@ -62,9 +62,6 @@ def get_context(payload) -> str:
     payload['context'] = "\n".join(texts)
     payload['context_pages'] = sorted(pages)
 
-    print("===PAYLOAD_GET_CTX===")
-    print(payload)
-    print("======\n")
     return payload
 
 def count_tokens(messages):
@@ -84,9 +81,6 @@ def trim_history(payload):
     )
     payload['chat_history'] = trimmed
 
-    print("===PAYLOAD_TRIM_HIST===")
-    print(payload)
-    print("======\n")
     return payload
 
 def get_history(session_id: str):
@@ -121,6 +115,7 @@ def run_model_with_payload(payload, config):
     # Download history and current user's question
     messages = payload.get("messages", [])
     output = model.invoke(messages, config=config)
+    input = payload.get('input', "")
 
     return {
         "output": output,
@@ -178,7 +173,7 @@ def chat_model(document: Document):
 
     chat_llm = RunnableWithMessageHistory(
         starting_chain, get_history,
-        history_messages_key="chat_history",
+        history_messages_key="chat_history", # Tagname from payload
         input_messages_key="input",
         output_messages_key="output"
     )
