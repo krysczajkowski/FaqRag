@@ -1,4 +1,4 @@
-from .models import Document
+from .models import Document, ChatSession, Message
 from .rag_index import _get_persist_path, get_retriever, build_indexes_for_document, query_vector_db
 from langchain_core.runnables import RunnablePassthrough, RunnableLambda
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
@@ -108,20 +108,6 @@ def respond_no_document(payload, config=None):
     text = "Sorry, document not found."
     return {"output": AIMessage(content=text)}
 
-def run_model_with_payload(payload, config):
-    # Init model
-    model = init_chat_model("gpt-4o-mini", model_provider="openai", temperature=0)
-
-    # Download history and current user's question
-    messages = payload.get("messages", [])
-    output = model.invoke(messages, config=config)
-    input = payload.get('input', "")
-
-    return {
-        "output": output,
-        "context_pages": payload.get("context_pages", [])
-    }
-
 def build_prompt_with_payload(payload, config):
     messages = []
 
@@ -148,13 +134,52 @@ def build_prompt_with_payload(payload, config):
 
     return payload
 
-def chat_model(document: Document):
+def run_model_with_payload(payload, config):
+    # Init model
+    model = init_chat_model("gpt-4o-mini", model_provider="openai", temperature=0)
+
+    # Download history and current user's question
+    messages = payload.get("messages", [])
+    output = model.invoke(messages, config=config)
+    input = payload.get('input', "")
+
+    # Get the chat session
+    configurable = config.get("configurable", [])
+    chat_session = configurable.get("chat_session", "")
+
+    # Save messages to db
+    Message.objects.create(
+        session=chat_session,
+        role="user",
+        text=input,
+    )
+
+    Message.objects.create(
+        session=chat_session,
+        role="assistant",
+        text=output.content,
+        sources=payload.get("context_pages", [])
+    )
+
+    return {
+        "output": output,
+        "context_pages": payload.get("context_pages", [])
+    }
+
+def chat_model(user, document: Document):
     # Ensure if index exists
     if not ensure_index(document):
         # AIMessage(content="Error: cannot build index")
         return {'content': 'Error'}
 
-    cfg = {"configurable": {"session_id": "abc123", "doc_pk": document.pk}}
+    # Create or find chat session 
+    chat_session, created = ChatSession.objects.get_or_create(
+        document=document,
+        user=user,
+        defaults={"title": f"{user.username}-{document.title}"}
+    )
+
+    cfg = {"configurable": {"session_id": "abc123", "doc_pk": document.pk, "chat_session": chat_session}}
 
     # Branch in chain - if no context, don't ask LLM
     check_if_context = RunnableBranch(
