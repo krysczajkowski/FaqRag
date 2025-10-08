@@ -1,18 +1,66 @@
 from .models import Document, ChatSession, Message
 from .rag_index import _get_persist_path, get_retriever, build_indexes_for_document, query_vector_db
 from langchain_core.runnables import RunnablePassthrough, RunnableLambda
-from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
+from langchain_core.messages import HumanMessage, SystemMessage, AIMessage, BaseMessage
 from langchain_core.runnables.branch import RunnableBranch
-from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.runnables.history import RunnableWithMessageHistory
 from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.messages import trim_messages, AIMessage
 from langchain.chat_models import init_chat_model
 from pathlib import Path
-from langchain_core.chat_history import InMemoryChatMessageHistory
+from langchain_core.chat_history import InMemoryChatMessageHistory, BaseChatMessageHistory
 from django.conf import settings
+from langchain_core.messages import messages_from_dict, message_to_dict
 
 _store = {}
+
+class DjangoChatMessageHistory(BaseChatMessageHistory):
+    def __init__(self, session_id):
+        super().__init__()
+        self.session_id = session_id
+        self.chat_session = ChatSession.objects.get(pk=self.session_id)
+        self._messages = self.messages
+
+    @property # Property sprawia, ze messages to atrybut nie metoda, wiec wywoluje sie ja bez nawiasów
+    def messages(self) -> list[BaseMessage]:
+        """ Returns a list of BaseMessage for the current chat session """
+        db_messages = Message.objects.filter(session=self.chat_session).order_by('created_at')
+
+        # Create a dictionary of messages
+        dict_messages = []
+        for message in db_messages:
+            if message.role == "user":
+                dict_messages.append(HumanMessage(content=message.text))
+            elif message.role == "assistant":
+                dict_messages.append(AIMessage(content=message.text))
+        
+        return dict_messages
+
+    def add_messages(self, messages: list[BaseMessage]) -> None:
+        """ Adds a list of BaseMessages to the database """
+        for message in messages:
+            if isinstance(message, HumanMessage):
+                Message.objects.create(
+                    session=self.chat_session,
+                    role="user",
+                    text=message.content
+                )
+
+            elif isinstance(message, AIMessage):
+                Message.objects.create(
+                    session=self.chat_session,
+                    role="assistant",
+                    text=message.content
+                )
+
+            # Add to class _messages for quick access
+            self._messages.append(message)
+
+    def clear(self)->None:
+        """ Delete all messages in the DB for current chat session """
+        Message.objects.filter(session=self.chat_session).delete()
+        self._messages = []
+
 
 def ensure_index(document: Document) -> bool:
     """
@@ -87,7 +135,8 @@ def get_history(session_id: str):
     """
     Return chat history for current session
     """ 
-    return _store.setdefault(session_id, InMemoryChatMessageHistory())
+    # return _store.setdefault(session_id, InMemoryChatMessageHistory())
+    return DjangoChatMessageHistory(session_id)
 
 def return_doc(payload, config):
     configurable = config.get("configurable", {})
@@ -121,9 +170,8 @@ def build_prompt_with_payload(payload, config):
     messages.append(SystemMessage(content=f"Use ONLY this context to answer:\n\n{context}\n\n"))
     messages.append(SystemMessage(content=f"Context was found on pages: {context_pages}. Always return them in your answer"))
 
-    # Add chat history to messages
-    chat_history = payload.get("chat_history", [])
-    for message in chat_history:
+    # Add chat history
+    for message in payload['chat_history']:
         messages.append(message)
 
     # Add current question
@@ -141,25 +189,6 @@ def run_model_with_payload(payload, config):
     # Download history and current user's question
     messages = payload.get("messages", [])
     output = model.invoke(messages, config=config)
-    input = payload.get('input', "")
-
-    # Get the chat session
-    configurable = config.get("configurable", [])
-    chat_session = configurable.get("chat_session", "")
-
-    # Save messages to db
-    Message.objects.create(
-        session=chat_session,
-        role="user",
-        text=input,
-    )
-
-    Message.objects.create(
-        session=chat_session,
-        role="assistant",
-        text=output.content,
-        sources=payload.get("context_pages", [])
-    )
 
     return {
         "output": output,
@@ -179,7 +208,7 @@ def chat_model(user, document: Document):
         defaults={"title": f"{user.username}-{document.title}"}
     )
 
-    cfg = {"configurable": {"session_id": "abc123", "doc_pk": document.pk, "chat_session": chat_session}}
+    cfg = {"configurable": {"session_id": int(chat_session.pk), "doc_pk": document.pk, "chat_session": chat_session}}
 
     # Branch in chain - if no context, don't ask LLM
     check_if_context = RunnableBranch(
