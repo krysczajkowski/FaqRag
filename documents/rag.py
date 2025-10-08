@@ -19,10 +19,9 @@ class DjangoChatMessageHistory(BaseChatMessageHistory):
         super().__init__()
         self.session_id = session_id
         self.chat_session = ChatSession.objects.get(pk=self.session_id)
-        self._messages = self.messages
+        self._messages = self._load_message_history()
 
-    @property # Property sprawia, ze messages to atrybut nie metoda, wiec wywoluje sie ja bez nawiasów
-    def messages(self) -> list[BaseMessage]:
+    def _load_message_history(self) -> list[BaseMessage]:
         """ Returns a list of BaseMessage for the current chat session """
         db_messages = Message.objects.filter(session=self.chat_session).order_by('created_at')
 
@@ -35,6 +34,11 @@ class DjangoChatMessageHistory(BaseChatMessageHistory):
                 dict_messages.append(AIMessage(content=message.text))
         
         return dict_messages
+
+    @property # Property sprawia, ze messages to atrybut nie metoda, wiec wywoluje sie ja bez nawiasów
+    def messages(self) -> list[BaseMessage]:
+        """ Returns a list of BaseMessage for the current chat session """
+        return list(self._messages)
 
     def add_messages(self, messages: list[BaseMessage]) -> None:
         """ Adds a list of BaseMessages to the database """
