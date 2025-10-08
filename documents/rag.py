@@ -20,6 +20,7 @@ class DjangoChatMessageHistory(BaseChatMessageHistory):
         self.session_id = session_id
         self.chat_session = ChatSession.objects.get(pk=self.session_id)
         self._messages = self._load_message_history()
+        self.MAX_HISTORY = 80
 
     def _load_message_history(self) -> list[BaseMessage]:
         """ Returns a list of BaseMessage for the current chat session """
@@ -33,6 +34,12 @@ class DjangoChatMessageHistory(BaseChatMessageHistory):
             elif message.role == "assistant":
                 dict_messages.append(AIMessage(content=message.text))
         
+        # Trim history in cache to save RAM
+        if len(dict_messages) > self.MAX_HISTORY:
+            excess = len(dict_messages)-self.MAX_HISTORY
+            
+            del dict_messages[:excess]
+
         return dict_messages
 
     @property # Property sprawia, ze messages to atrybut nie metoda, wiec wywoluje sie ja bez nawiasów
@@ -59,6 +66,12 @@ class DjangoChatMessageHistory(BaseChatMessageHistory):
 
             # Add to class _messages for quick access
             self._messages.append(message)
+
+        # Trim history in cache to save RAM
+        if len(self._messages) > self.MAX_HISTORY:
+            excess = len(self._messages)-self.MAX_HISTORY
+            
+            del self._messages[:excess]
 
     def clear(self)->None:
         """ Delete all messages in the DB for current chat session """
