@@ -1,9 +1,12 @@
 from django.shortcuts import render
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.urls import reverse_lazy
-from django.views.generic import CreateView, ListView, UpdateView, DeleteView, DetailView
+from django.views.generic import CreateView, ListView, UpdateView, DeleteView, DetailView, View
 from .forms import DocumentForm, DocumentTitleForm
 from .models import Document
+from .rag import chat_model
+from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
+from django.shortcuts import get_object_or_404
 
 # Create your views here.
 class DocumentUploadView(LoginRequiredMixin, CreateView):
@@ -65,3 +68,24 @@ class ChatPageView(LoginRequiredMixin, DetailView):
         ctx = super().get_context_data(**kwargs)
         ctx['page_title'] = "Czatuj z PDF"
         return ctx
+    
+
+class ChatAskView(LoginRequiredMixin, View):
+    # Czym rózni się view od detalview?
+    def post(self, request, pk):
+        doc = get_object_or_404(Document, user=request.user, pk=pk)
+        message = request.POST.get("message", "").strip()
+
+        if len(message) > 4000 or len(message) < 2:
+            return HttpResponseBadRequest("Message is too long")
+        if not message:
+            return HttpResponseBadRequest("Message doesn't exist.")
+        
+        try:
+            result = chat_model(request.user, message, doc)
+        except PermissionError:
+            return HttpResponseForbidden("No access.")
+        except Exception as e:
+            return JsonResponse({"error": f"Error while generating the answer. {e}"}, status=500)
+        
+        return JsonResponse(result, status=200)

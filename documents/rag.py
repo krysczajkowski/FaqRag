@@ -19,8 +19,8 @@ class DjangoChatMessageHistory(BaseChatMessageHistory):
         super().__init__()
         self.session_id = session_id
         self.chat_session = ChatSession.objects.get(pk=self.session_id)
-        self._messages = self._load_message_history()
         self.MAX_HISTORY = 80
+        self._messages = self._load_message_history()
 
     def _load_message_history(self) -> list[BaseMessage]:
         """ Returns a list of BaseMessage for the current chat session """
@@ -212,7 +212,7 @@ def run_model_with_payload(payload, config):
         "context_pages": payload.get("context_pages", [])
     }
 
-def chat_model(user, document: Document):
+def chat_model(user, user_input: str, document: Document):
     # Ensure if index exists
     if not ensure_index(document):
         # AIMessage(content="Error: cannot build index")
@@ -249,11 +249,18 @@ def chat_model(user, document: Document):
         output_messages_key="output"
     )
 
-    while True:
-        user_input = input("User: ")
-        if user_input == "quit":
-            break
-        else:
-            result = chat_llm.invoke({"input": user_input}, config=cfg)
-            print(f"AI: {result['output'].content}")
-            print(f"Source page numbers: {result['context_pages']}")
+    # while True:
+    #     user_input = input("User: ")
+    #     if user_input == "quit":
+    #         break
+    #     else:
+    #         result = chat_llm.invoke({"input": user_input}, config=cfg)
+    #         print(f"AI: {result['output'].content}")
+    #         print(f"Source page numbers: {result['context_pages']}")
+
+
+    result = chat_llm.invoke({"input": user_input}, config=cfg)
+    return {
+        "content": result['output'].content,
+        "context_pages": result['context_pages']
+    }

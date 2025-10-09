@@ -1,20 +1,99 @@
 {% extends "base.html" %}
+{% load static %}
+
 {% block content %}
   <h2>{{ page_title }} — {{ document.title|default:document.file.name }}</h2>
 
   <!-- Miejsce na historię rozmowy (na razie puste) -->
   <div id="messages" style="border:1px solid #ddd; padding:1rem; min-height:150px;">
-    <em>Brak wiadomości. Zacznij rozmowę niżej.</em>
+    <div id="no-messages-placeholder">Brak wiadomości. Zacznij rozmowę niżej.</div>
   </div>
 
   <!-- Formularz pytania -->
-  <form onsubmit="return false;" style="margin-top:1rem;">
+  <form id="chat-form" style="margin-top:1rem;" action="{% url 'doc_chat_ask' document.pk %}" method="post">
+    {% csrf_token %}
     <label for="question">Pytanie do AI na podstawie tego PDF:</label><br>
-    <textarea id="question" rows="3" style="width:100%;" placeholder="Np. Podsumuj rozdział 2..."></textarea>
-    <button type="button" disabled style="margin-top:.5rem;">Wyślij </button>
+    <textarea id="question" name="message" rows="3" style="width:100%;" placeholder="Np. Podsumuj rozdział 2..."></textarea>
+    <button type="submit" id="send-btn" style="margin-top:.5rem;">Wyślij</button>
   </form>
 
   <p style="margin-top:1rem;">
     <a href="{% url 'doc_list' %}">← Wróć do listy dokumentów</a>
   </p>
+
+  <script>
+    function appendMessage(role, text) {
+      const box = document.getElementById('messages');
+      const div = document.createElement('div');
+      div.className = 'msg ' + role; // user /ai / error
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHEIHT;
+    }
+
+    function appendSources(pagesArray) {
+      if (!pagesArray || !pagesArray.length) return;
+      const box = document.getElementById('messages');
+      const div = document.createElement('div');
+      div.className = 'msg meta';
+      div.textContent = "Sources: pages " + pagesArray.join(", ");
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+    
+
+    const form = document.getElementById('chat-form');
+    const textarea = document.getElementById('question');
+    const sendBtn = document.getElementById('send-btn');
+    const noMsgPlaceholder = document.getElementById('no-messages-placeholder')
+
+    form.addEventListener('submit', async function(e){
+      e.preventDefault(); // Do not reload the page
+
+      const text = textarea.value.trim();
+      if (!text) return;
+
+      // Show user message right away
+      appendMessage('user', text);
+
+      // Delete no message placeholder
+      noMsgPlaceholder.remove();
+
+      // Block submit button 
+      sendBtn.disabled = true;
+
+      try {
+        const formData = new FormData(form);
+        const res = await fetch(form.action, {
+          method: 'POST',
+          body: formData
+        });
+
+        if (!res.ok) {
+          const errText = await res.text();
+          appendMessage('error', `Error: ${errText}`);
+        } else {
+          const data = await res.json();
+          appendMessage('ai', data.content || '(No answer)');
+          appendSources(data.context_pages);
+        }
+
+      } catch(err) {
+        appendMessage('error', 'Connection error. Try again later.');
+      } finally {
+        sendBtn.disabled = false;
+        textarea.value = '';
+        textarea.focus();
+      }
+    });
+  </script>
+
+  <style>
+    .chat-list { border: 1px solid #ddd; border-radius: 8px; padding: 8px; max-height: 60vh; overflow-y: auto; }
+    .msg { padding: 8px 10px; margin: 6px 0; border-radius: 6px; white-space: pre-wrap; }
+    .msg.user { background: #eef; align-self: flex-end; }
+    .msg.ai { background: #efe; }
+    .msg.meta { color: #666; font-size: 0.9em; }
+    .msg.error { background: #fee; color: #900; }
+  </style>
 {% endblock %}
