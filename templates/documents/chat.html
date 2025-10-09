@@ -6,7 +6,17 @@
 
   <!-- Miejsce na historię rozmowy (na razie puste) -->
   <div id="messages" style="border:1px solid #ddd; padding:1rem; min-height:150px;">
+    {% if not chat_history %}
     <div id="no-messages-placeholder">Brak wiadomości. Zacznij rozmowę niżej.</div>
+    {% endif %}
+    {% for msg in chat_history %}
+      {% if msg.role == "human" %}
+        <div class="msg user"> {{ msg.content }} </div>
+      {% endif %}
+      {% if msg.role == "ai" %}
+        <div class="msg ai"> {{ msg.content }} </div>
+      {% endif %}
+    {% endfor %}
   </div>
 
   <!-- Formularz pytania -->
@@ -45,7 +55,7 @@
     const form = document.getElementById('chat-form');
     const textarea = document.getElementById('question');
     const sendBtn = document.getElementById('send-btn');
-    const noMsgPlaceholder = document.getElementById('no-messages-placeholder')
+    const noMsgPlaceholder = document.querySelector('#no-messages-placeholder')
 
     form.addEventListener('submit', async function(e){
       e.preventDefault(); // Do not reload the page
@@ -56,8 +66,11 @@
       // Show user message right away
       appendMessage('user', text);
 
+      
       // Delete no message placeholder
-      noMsgPlaceholder.remove();
+      if (noMsgPlaceholder) {
+        noMsgPlaceholder.remove();
+      }
 
       // Block submit button 
       sendBtn.disabled = true;

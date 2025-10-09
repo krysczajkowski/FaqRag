@@ -3,10 +3,11 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, ListView, UpdateView, DeleteView, DetailView, View
 from .forms import DocumentForm, DocumentTitleForm
-from .models import Document
-from .rag import chat_model
+from .models import Document, ChatSession
+from .rag import chat_model, DjangoChatMessageHistory
 from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404
+from langchain_core.messages import AIMessage, HumanMessage
 
 # Create your views here.
 class DocumentUploadView(LoginRequiredMixin, CreateView):
@@ -67,6 +68,28 @@ class ChatPageView(LoginRequiredMixin, DetailView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx['page_title'] = "Czatuj z PDF"
+
+        # Get previous messages
+        pk = self.kwargs.get('pk')
+        doc = Document.objects.get(pk=pk)
+        chat_session, created = ChatSession.objects.get_or_create(
+            user=self.request.user, 
+            document=doc,
+            title = 'title'
+        )
+        session_id = chat_session.pk
+        django_chat_history = DjangoChatMessageHistory(session_id).messages
+
+        # Convert format so the roles are visible
+        chat_history = []
+        for el in django_chat_history:
+            if isinstance(el, HumanMessage):
+                chat_history.append({"role": "human", "content": el.content})
+            elif isinstance(el, AIMessage):
+                chat_history.append({"role": "ai", "content": el.content})
+
+        ctx['chat_history'] = chat_history
+
         return ctx
     
 
