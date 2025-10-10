@@ -1,6 +1,378 @@
-{% extends "base.html" %}
-{% block title %}Strona główna{% endblock %}
-{% block content %}
-  <h1>Witaj</h1>
-  <p>To prosta strona startowa.</p>
-{% endblock %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cosmic Answers – Ask Your PDF</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      /* Theme Colors */
+      --clr-primary:#1A1A2E;
+      --clr-secondary:#0F0F1F;
+      --clr-accent:#4C3FFF;
+      --clr-grad-a:#3D00FF;
+      --clr-grad-b:#9E00FF;
+      --clr-text:#FFFFFF;
+      --clr-text-2:#B0B0B0;
+      --clr-highlight:#FFD580;
+
+      /* Layout */
+      --max-w:1200px;
+      --pad-desktop:2rem;
+      --pad-mobile:1rem;
+      --section-space:min(10vh,120px);
+
+      /* Shadows */
+      --shadow-card:0 2px 16px rgba(255,255,255,0.05);
+      --shadow-button:0 4px 12px rgba(76,63,255,0.4);
+
+      /* Typography */
+      --h1-size:clamp(2.5rem,4vw,4rem);
+      --h2-size:clamp(1.8rem,3vw,2.6rem);
+      --sub-size:clamp(1.2rem,2vw,1.8rem);
+      --body-size:1rem;
+
+      /* Motion */
+      --ease: ease-in-out;
+      --dur: 0.3s;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;}
+    body{
+      margin:0; color:var(--clr-text); font-family:Inter, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji","Segoe UI Emoji";
+      background: radial-gradient(1200px 800px at 50% -10%, #001D3D 0%, #000814 60%), #000814;
+      /* vignette */
+      box-shadow: inset 0 0 200px rgba(0,0,0,0.6);
+      overflow-x:hidden;
+    }
+
+    /* Subtle star field */
+    .stars, .stars:before, .stars:after{
+      content:""; position:fixed; inset:-50% -50%; pointer-events:none; z-index:-1;
+      background:radial-gradient(2px 2px at 20% 30%, rgba(255,255,255,0.6), transparent 60%),
+                 radial-gradient(1.5px 1.5px at 80% 70%, rgba(255,255,255,0.5), transparent 60%),
+                 radial-gradient(1.5px 1.5px at 40% 80%, rgba(255,255,255,0.4), transparent 60%),
+                 radial-gradient(1px 1px at 60% 20%, rgba(255,255,255,0.3), transparent 60%);
+      animation: drift 120s linear infinite;
+      opacity:.35;
+    }
+    .stars:before{animation-duration:160s; opacity:.25;}
+    .stars:after{animation-duration:200s; opacity:.18;}
+    @keyframes drift{from{transform:translate3d(0,0,0)} to{transform:translate3d(10%,10%,0)}}
+
+    header{
+      position:sticky; top:0; backdrop-filter:saturate(120%) blur(8px);
+      background:linear-gradient(180deg, rgba(15,15,31,0.6), rgba(15,15,31,0));
+      z-index:10; border-bottom:1px solid rgba(255,255,255,0.06);
+    }
+    .nav{
+      max-width:var(--max-w); margin:auto; padding:0 var(--pad-desktop); display:flex; align-items:center; justify-content:center; gap:2rem; height:64px; text-transform:uppercase;
+      letter-spacing:.08em; font-size:.85rem; color:var(--clr-text-2);
+    }
+    .nav a{position:relative; text-decoration:none; color:inherit; padding:.4rem .2rem;}
+    .nav a:after{content:""; position:absolute; left:0; right:0; bottom:.1rem; height:2px; background:linear-gradient(90deg,var(--clr-grad-a),var(--clr-grad-b)); transform:scaleX(0); transform-origin:left; transition:transform .2s var(--ease);}
+    .nav a:hover{color:#fff}
+    .nav a:hover:after{transform:scaleX(1)}
+
+    .wrap{max-width:var(--max-w); margin:auto; padding:0 var(--pad-desktop);}    
+
+    /* Hero */
+    .hero{display:grid; place-items:center; text-align:center; padding:clamp(48px,7vw,96px) var(--pad-desktop) var(--section-space);}    
+    .badge{
+      display:inline-flex; align-items:center; gap:.5rem; padding:.4rem .75rem; border:1px solid rgba(255,255,255,0.12); border-radius:999px; background:rgba(20,20,35,0.6);
+      box-shadow:var(--shadow-card); color:var(--clr-text-2); font-size:.85rem;
+    }
+    .badge .dot{width:6px; height:6px; border-radius:50%; background:linear-gradient(90deg,var(--clr-grad-a),var(--clr-grad-b)); box-shadow:0 0 12px rgba(158,0,255,0.6)}
+
+    h1{font-family:Poppins, Inter, sans-serif; font-size:var(--h1-size); font-weight:700; letter-spacing:-0.02em; margin:.8rem 0;}
+    .sub{font-size:var(--sub-size); color:var(--clr-text-2); max-width:900px; margin:0 auto 2rem;}
+
+    /* Upload card */
+    .uploader{
+      margin-top:1.5rem; display:grid; gap:1rem; width:min(960px,100%);
+      padding:1rem; border-radius:24px; background:linear-gradient(180deg, rgba(32,32,48,0.6), rgba(16,16,28,0.6)); border:1px solid rgba(255,255,255,0.08); box-shadow:var(--shadow-card);
+    }
+    .dropzone{
+      display:flex; align-items:center; justify-content:center; flex-direction:column; gap:.8rem; text-align:center; padding:clamp(18px,2.5vw,28px);
+      border:1px dashed rgba(255,255,255,0.2); border-radius:18px; background:rgba(15,15,31,0.5);
+      transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+    }
+    .dropzone.drag{border-color:var(--clr-accent); background:rgba(31,26,62,0.6); transform:translateY(-2px); box-shadow:0 10px 28px rgba(76,63,255,0.2)}
+    .dropzone input{display:none}
+    .dropzone .cta{display:flex; gap:.5rem; flex-wrap:wrap; justify-content:center;}
+
+    .btn{appearance:none; border:0; cursor:pointer; padding:.9rem 1.25rem; border-radius:999px; font-weight:600; color:#fff; position:relative; overflow:hidden; background:linear-gradient(90deg,var(--clr-grad-a),var(--clr-grad-b));
+      box-shadow:var(--shadow-button); transition: transform .2s var(--ease), filter .2s var(--ease); text-decoration: none;
+    }
+    .btn:hover{transform:translateY(-1px)}
+    .btn:focus-visible{outline:2px solid var(--clr-grad-b); box-shadow:0 0 0 6px rgba(158,0,255,0.25)}
+    .btn.shimmer{
+      background-size:200% 100%; background-position:0% 50%;
+    }
+    .btn.shimmer:hover{background-position:100% 50%}
+
+    .inputs{display:grid; grid-template-columns:1fr auto; gap:.8rem;}
+
+    .text-input{width:100%; border-radius:999px; border:1px solid rgba(255,255,255,0.1); background:#202030; color:#fff; padding:1rem 1.1rem; font-size:1rem; box-shadow:inset 0 0 0 1px rgba(255,255,255,0.02);
+      transition: box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease);
+    }
+    .text-input::placeholder{color:#8a8a99}
+    .text-input:focus{outline:none; border-color:rgba(158,0,255,0.6); box-shadow:0 0 0 4px rgba(158,0,255,0.2)}
+
+    .file-meta{display:flex; justify-content:space-between; align-items:center; gap:1rem; color:var(--clr-text-2); font-size:.95rem;}
+    .file-name{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:70%;}
+
+    /* Sections */
+    section{padding:0 var(--pad-desktop) var(--section-space)}
+    .cards{display:grid; grid-template-columns:repeat(3,1fr); gap:1.2rem;}
+    .card{background:linear-gradient(180deg, rgba(26,26,46,.6), rgba(10,10,20,.6)); border:1px solid rgba(255,255,255,0.08); border-radius:20px; padding:1.25rem; box-shadow:var(--shadow-card); transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);}    
+    .card:hover{transform:translateY(-4px); box-shadow:0 10px 28px rgba(0,0,0,.35)}
+    .card h3{font-family:Poppins, Inter, sans-serif; font-weight:700; letter-spacing:-0.01em; margin:0 0 .4rem; font-size:1.25rem}
+    .card p{margin:.5rem 0 0; color:var(--clr-text-2); line-height:1.6}
+
+    .features .card h3{display:flex; align-items:center; gap:.6rem}
+    .chip{display:inline-flex; align-items:center; gap:.4rem; font-size:.85rem; color:var(--clr-text-2); border:1px solid rgba(255,255,255,0.12); border-radius:999px; padding:.35rem .6rem;}
+    .icon{inline-size:1.1rem; block-size:1.1rem; border-radius:.4rem; background:linear-gradient(90deg,var(--clr-grad-a),var(--clr-grad-b)); box-shadow:0 0 16px rgba(76,63,255,.35)}
+
+    .how-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:1.2rem}
+    .step{position:relative; padding-left:3.2rem}
+    .step .num{position:absolute; inset:0 auto auto 0; translate:0 0; width:2.2rem; height:2.2rem; display:grid; place-items:center; border-radius:999px; font-weight:700; color:#fff; background:linear-gradient(90deg,var(--clr-grad-a),var(--clr-grad-b)); box-shadow:var(--shadow-button)}
+
+    .examples .card pre{white-space:pre-wrap; font-family:Inter, system-ui, sans-serif; background:#0f0f1f; border:1px solid rgba(255,255,255,0.08); padding:.9rem; border-radius:12px; color:#eaeafd}
+
+    .muted{color:var(--clr-text-2)}
+
+    /* Footer */
+    footer{padding:2rem var(--pad-desktop); color:var(--clr-text-2); text-transform:uppercase; letter-spacing:.06em; font-size:.85rem; text-align:right; border-top:1px solid rgba(255,255,255,0.08)}
+
+    /* Responsive */
+    @media (max-width: 960px){
+      .cards{grid-template-columns:1fr 1fr}
+      .how-grid{grid-template-columns:1fr}
+      .inputs{grid-template-columns:1fr}
+      .file-meta{flex-direction:column; align-items:flex-start}
+    }
+    @media (max-width: 600px){
+      .wrap{padding:0 var(--pad-mobile)}
+      section{padding:0 var(--pad-mobile) var(--section-space)}
+      .cards{grid-template-columns:1fr}
+    }
+
+    /* Accessibility */
+    a, button, input, textarea { transition: box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease); }
+    .sr-only{position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0}
+
+    /* Reduce motion */
+    @media (prefers-reduced-motion: reduce){
+      *{animation:none!important; transition:none!important}
+    }
+  </style>
+</head>
+<body>
+  <div class="stars"></div>
+  <header>
+    <nav class="nav" aria-label="Primary">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#examples">Examples</a>
+      {% if user.is_authenticated %}
+      <a href="{% url 'doc_list' %}">My Documents</a>
+      {% else %}
+      <a href="{% url 'login' %}">Log In</a>
+      <a href="{% url 'signup' %}">Sign Up</a>
+      {% endif %}
+    </nav> 
+  </header>
+
+  <main>
+    <section class="hero wrap" id="home">
+      <span class="badge" aria-hidden="true"><span class="dot"></span> Futuristic • Private • Instant</span>
+      <h1>Ask Your <span style="background:linear-gradient(90deg,var(--clr-grad-a),var(--clr-grad-b)); -webkit-background-clip:text; background-clip:text; color:transparent">PDF</span>. Get Answers.</h1>
+      <p class="sub">Drop in a document, ask a question, and receive accurate, AI‑powered answers in seconds. No sign‑up required. Your files stay private.</p>
+
+      <div class="uploader" role="region" aria-labelledby="uploader-title">
+        <h2 id="uploader-title" class="sr-only">Upload your PDF and ask a question</h2>
+        <div class="dropzone" id="dropzone" tabindex="0" aria-label="PDF upload area. Drag and drop or use the button to select a file.">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4-4 4" stroke="url(#g)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 16.5c0 2.485-2.239 4.5-5 4.5H9c-2.761 0-5-2.015-5-4.5 0-1.935 1.51-3.567 3.536-4.266" stroke="rgba(255,255,255,0.6)" stroke-width="1.5" stroke-linecap="round"/><defs><linearGradient id="g" x1="8" x2="16" y1="4" y2="8" gradientUnits="userSpaceOnUse"><stop stop-color="var(--clr-grad-a)"/><stop offset="1" stop-color="var(--clr-grad-b)"/></linearGradient></defs></svg>
+          <p><strong>Drag & drop</strong> your PDF here</p>
+          <p class="muted">or</p>
+          <div class="cta">
+            <label class="btn shimmer" for="file-input">Choose PDF</label>
+            <input id="file-input" type="file" accept="application/pdf" aria-label="Choose a PDF file" />
+            <span class="chip" id="file-hint"><span class="icon" aria-hidden="true"></span>Secure & Private Uploads</span>
+          </div>
+        </div>
+        <div class="inputs" aria-live="polite">
+          <input id="question" class="text-input" type="text" placeholder="Ask a question about your document…" aria-label="Question" />
+          <a id="ask" class="btn shimmer" aria-label="Get Answer" href="{% url 'login' %}">Get Answer</a>
+        </div>
+        <div class="file-meta" id="file-meta" hidden>
+          <span class="file-name" id="file-name" title="Selected file"></span>
+          <span class="muted" id="file-size"></span>
+        </div>
+        <div class="muted" id="status" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="wrap features" id="features">
+      <div class="cards">
+        <article class="card">
+          <h3><span class="icon" aria-hidden="true"></span> Instant Answers</h3>
+          <p>Upload and ask—responses stream back in seconds so you can keep moving.</p>
+        </article>
+        <article class="card">
+          <h3><span class="icon" aria-hidden="true"></span> AI‑Powered Understanding</h3>
+          <p>Our engine reads, summarizes, and reasons across pages to deliver precise answers with context.</p>
+        </article>
+        <article class="card">
+          <h3><span class="icon" aria-hidden="true"></span> Secure & Private</h3>
+          <p>Files are processed securely. Your documents aren’t used to train models and auto‑expire.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="wrap" id="how">
+      <div class="" style="margin-top: 7rem; margin-bottom: 7rem;">
+        <article class="card">
+          <h3>How it Works</h3>
+          <div class="how-grid">
+            <div class="step"><span class="num">1</span>
+              <h4>Upload your PDF</h4>
+              <p class="muted">Drag & drop or click <em>Choose PDF</em>. We support research papers, manuals, reports and more.</p>
+            </div>
+            <div class="step"><span class="num">2</span>
+              <h4>Ask a question</h4>
+              <p class="muted">Type what you need—summary, specific facts, comparisons, or explanations.</p>
+            </div>
+            <div class="step"><span class="num">3</span>
+              <h4>Get an instant answer</h4>
+              <p class="muted">We analyze the document and return a concise answer with key citations.</p>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="wrap examples" id="examples">
+      <h2 style="font-family:Poppins, Inter, sans-serif; font-size:var(--h2-size); margin:0 0 1rem">See it in action</h2>
+      <div class="cards">
+        <article class="card">
+          <h3>Research Paper</h3>
+          <p class="muted">Question</p>
+          <pre>What is the main contribution of the paper and how does it improve on prior work?</pre>
+          <p class="muted">Answer</p>
+          <pre>The paper proposes a two‑stage retrieval architecture that reduces latency by 35% while improving top‑1 accuracy by 4.2%. It outperforms BM25 on long‑form queries by using hierarchical chunking and query expansion.</pre>
+        </article>
+        <article class="card">
+          <h3>Company Report</h3>
+          <p class="muted">Question</p>
+          <pre>Summarize Q3 performance and highlight key risks for Q4.</pre>
+          <p class="muted">Answer</p>
+          <pre>Revenue up 12% YoY driven by subscriptions; gross margin +280 bps. Risks: supply constraints in APAC, higher CAC in paid channels, and regulatory changes impacting data exports.</pre>
+        </article>
+        <article class="card">
+          <h3>User Manual</h3>
+          <p class="muted">Question</p>
+          <pre>How do I reset the device and preserve my saved profiles?</pre>
+          <p class="muted">Answer</p>
+          <pre>Hold the power and volume‑up buttons for 8 seconds to enter Recovery. Select “Soft Reset”. Profiles are synced to the device storage and remain intact.</pre>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    © <span id="year"></span> Cosmic Answers • Designed for clarity
+  </footer>
+
+  <script>
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('file-input');
+    const fileMeta = document.getElementById('file-meta');
+    const fileNameEl = document.getElementById('file-name');
+    const fileSizeEl = document.getElementById('file-size');
+    const askBtn = document.getElementById('ask');
+    const questionInput = document.getElementById('question');
+    const statusEl = document.getElementById('status');
+    const yearEl = document.getElementById('year');
+    yearEl.textContent = new Date().getFullYear();
+
+    function formatBytes(bytes){
+      if(bytes === 0) return '0 B';
+      const k = 1024, sizes = ['B','KB','MB','GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    function setStatus(msg, type='info'){
+      statusEl.textContent = msg;
+      statusEl.style.color = type === 'error' ? '#ff9a9a' : 'var(--clr-text-2)';
+    }
+
+    function acceptFile(file){
+      if(!file) return;
+      if(file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')){
+        setStatus('Please upload a PDF file.', 'error');
+        return;
+      }
+      fileNameEl.textContent = file.name;
+      fileSizeEl.textContent = formatBytes(file.size);
+      fileMeta.hidden = false;
+      setStatus('Ready to answer. Ask your question!');
+    }
+
+    dropzone.addEventListener('dragover', (e)=>{ e.preventDefault(); dropzone.classList.add('drag'); });
+    dropzone.addEventListener('dragleave', ()=> dropzone.classList.remove('drag'));
+    dropzone.addEventListener('drop', (e)=>{
+      e.preventDefault(); dropzone.classList.remove('drag');
+      const file = e.dataTransfer.files?.[0];
+      if(file){ fileInput.files = e.dataTransfer.files; acceptFile(file); }
+    });
+    dropzone.addEventListener('click', ()=> fileInput.click());
+    dropzone.addEventListener('keypress', (e)=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); fileInput.click(); }});
+
+    fileInput.addEventListener('change', ()=>{
+      const file = fileInput.files?.[0];
+      acceptFile(file);
+    });
+
+    askBtn.addEventListener('click', async ()=>{
+      const question = questionInput.value.trim();
+      const file = fileInput.files?.[0];
+      if(!file){ setStatus('Please add a PDF first.', 'error'); return; }
+      if(!question){ setStatus('Type a question to continue.', 'error'); questionInput.focus(); return; }
+
+      // Simulated request – replace with actual upload + API call
+      setStatus('Analyzing your PDF and crafting an answer…');
+      askBtn.disabled = true; askBtn.style.filter = 'brightness(.8)';
+
+      // fake latency
+      await new Promise(r=> setTimeout(r, 1500));
+
+      // Show a mock answer card appended under hero for demo purposes
+      const answerCard = document.createElement('article');
+      answerCard.className = 'card';
+      const title = document.createElement('h3');
+      title.textContent = 'Your Answer';
+      const q = document.createElement('p');
+      q.innerHTML = '<strong>Q:</strong> '+ question;
+      const a = document.createElement('p');
+      a.className = 'muted';
+      a.textContent = 'This is a demo response. In production, this area will show a concise, sourced answer extracted from your PDF.';
+      answerCard.append(title, q, a);
+      document.querySelector('.hero .uploader').after(answerCard);
+
+      setStatus('Done. Scroll to see your answer below.');
+      askBtn.disabled = false; askBtn.style.filter = '';
+    });
+
+    // Keyboard submit on Enter
+    questionInput.addEventListener('keydown', (e)=>{
+      if(e.key==='Enter'){ e.preventDefault(); askBtn.click(); }
+    });
+  </script>
+</body>
+</html>
