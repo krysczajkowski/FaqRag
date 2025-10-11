@@ -2,6 +2,7 @@ from django.shortcuts import render
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, ListView, UpdateView, DeleteView, DetailView, View
+from django.views.generic.edit import FormMixin
 from .forms import DocumentForm, DocumentTitleForm
 from .models import Document, ChatSession
 from .rag import chat_model, DjangoChatMessageHistory
@@ -39,14 +40,35 @@ class DocumentUpdateView(LoginRequiredMixin, UpdateView):
     def get_queryset(self):
         return Document.objects.filter(user=self.request.user).order_by('-created_at')
 
-class MyDocumentListView(LoginRequiredMixin, ListView):
+# FormMixin dodaje do widoku obsługe formularzy
+class MyDocumentListView(LoginRequiredMixin, FormMixin, ListView):
     model = Document
     template_name = 'documents/document_list.html'
     context_object_name = 'documents'
 
+    # Add document form
+    form_class = DocumentForm
+    success_url = reverse_lazy('doc_list')
+
     def get_queryset(self):
         return Document.objects.filter(user=self.request.user).order_by('-created_at')
     
+    def post(self, request, *args, **kwargs):
+        self.object_list = self.get_queryset()
+        form = self.get_form()
+
+        if form.is_valid():
+            form.instance.user = request.user
+            form.save()
+            return self.form_valid(form)
+        return self.form_invalid(form) # Render with errors
+        
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['form'] = self.get_form()
+
+        return ctx
+
 
 class DocumentDeleteView(LoginRequiredMixin, DeleteView):
     model = DeleteView

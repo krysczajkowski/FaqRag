@@ -1,20 +1,424 @@
-{% extends "base.html" %}
-{% block content %}
-  <h2>Moje dokumenty</h2>
-  <p><a href="{% url 'doc_upload' %}">+ Dodaj PDF</a></p>
-  <ul>
-    {% for d in documents %}
-      <li>
-        {{ d.created_at|date:"Y-m-d H:i" }} — {{ d.title|default:d.file.name }}
-        {% if d.file %}
-          — <a href="{% url 'doc_chat' d.pk %}">czatuj</a>
-          — <a href="{% url 'doc_edit' d.pk %}">edytuj</a>
-          — <a href="{{ d.file.url }}">pobierz</a>
-          — <a href="{% url 'doc_delete' d.pk %}">usuń</a>
-        {% endif %}
-      </li>
-    {% empty %}
-      <li>Brak dokumentów.</li>
-    {% endfor %}
-  </ul>
-{% endblock %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cosmic – My Documents</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      /* Theme */
+      --clr-primary:#1A1A2E; --clr-secondary:#0F0F1F; --clr-accent:#4C3FFF;
+      --clr-grad-a:#3D00FF; --clr-grad-b:#9E00FF; --clr-text:#FFFFFF; --clr-text-2:#B0B0B0; --clr-highlight:#FFD580;
+      --max-w:1200px; --pad-desktop:2rem; --pad-mobile:1rem; --section-space:min(10vh,120px);
+      --shadow-card:0 2px 16px rgba(255,255,255,0.05); --shadow-button:0 4px 12px rgba(76,63,255,0.4);
+      --h1-size:clamp(2rem,3.2vw,3rem); --sub-size:clamp(1rem,1.6vw,1.25rem); --body-size:1rem;
+      --ease:ease-in-out; --dur:.3s;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; color:var(--clr-text); font-family:Inter, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+      background: radial-gradient(1200px 800px at 50% -10%, #001D3D 0%, #000814 60%), #000814; box-shadow:inset 0 0 200px rgba(0,0,0,.6);
+      overflow-x:hidden;
+    }
+
+    /* Subtle star field */
+    .stars,.stars:before,.stars:after{content:""; position:fixed; inset:-50% -50%; pointer-events:none; z-index:-1;
+      background:radial-gradient(2px 2px at 20% 30%, rgba(255,255,255,.6), transparent 60%),
+                 radial-gradient(1.5px 1.5px at 80% 70%, rgba(255,255,255,.5), transparent 60%),
+                 radial-gradient(1.5px 1.5px at 40% 80%, rgba(255,255,255,.4), transparent 60%),
+                 radial-gradient(1px 1px at 60% 20%, rgba(255,255,255,.3), transparent 60%);
+      animation:drift 160s linear infinite; opacity:.32}
+    .stars:before{animation-duration:200s; opacity:.22}
+    .stars:after{animation-duration:240s; opacity:.16}
+    @keyframes drift{from{transform:translate3d(0,0,0)} to{transform:translate3d(8%,8%,0)}}
+
+    /* Top nav */
+    header{position:sticky; top:0; backdrop-filter:saturate(120%) blur(8px); background:linear-gradient(180deg, rgba(15,15,31,.6), rgba(15,15,31,0)); z-index:10; border-bottom:1px solid rgba(255,255,255,.06)}
+    .nav{max-width:var(--max-w); margin:auto; padding:0 var(--pad-desktop); display:flex; align-items:center; justify-content:space-between; height:64px}
+    .brand{display:flex; align-items:center; gap:.6rem; text-decoration:none; color:#fff; font-family:Poppins, Inter, sans-serif; font-weight:700; letter-spacing:-.01em}
+    .brand .logo{width:24px; height:24px; border-radius:8px; background:linear-gradient(135deg,var(--clr-grad-a),var(--clr-grad-b)); box-shadow:0 0 18px rgba(158,0,255,.5)}
+
+    .actions{display:flex; gap:.6rem; align-items:center}
+    .btn{appearance:none; text-decoration: none; border:0; cursor:pointer; padding:.7rem 1rem; border-radius:999px; font-weight:600; color:#fff; background:linear-gradient(90deg,var(--clr-grad-a),var(--clr-grad-b)); box-shadow:var(--shadow-button); transition:transform .2s var(--ease), filter .2s var(--ease)}
+    .btn:hover{transform:translateY(-1px)}
+    .btn.secondary{background:rgba(20,20,38,.6); border:1px solid rgba(255,255,255,.1); box-shadow:var(--shadow-card)}
+    .btn:focus-visible{outline:2px solid var(--clr-grad-b); box-shadow:0 0 0 6px rgba(158,0,255,.25)}
+
+    .wrap{max-width:var(--max-w); margin:auto; padding:0 var(--pad-desktop)}
+
+    /* Header section */
+    .head{display:flex; align-items:end; justify-content:space-between; gap:1rem; padding:clamp(24px,4vw,48px) 0 1rem}
+    .title h1{font-family:Poppins, Inter, sans-serif; font-size:var(--h1-size); margin:.2rem 0}
+    .title p{color:var(--clr-text-2); font-size:var(--sub-size); margin:.2rem 0}
+
+    .toolbar{display:flex; gap:.6rem; flex-wrap:wrap}
+    .field{display:flex; align-items:center; gap:.5rem; background:#202030; border:1px solid rgba(255,255,255,.1); border-radius:999px; padding:.5rem .8rem}
+    .field input{background:transparent; border:0; outline:0; color:#fff; padding:.4rem; min-width:200px}
+
+    .select{position:relative}
+    .select select{appearance:none; background:#202030; color:#fff; border:1px solid rgba(255,255,255,.1); border-radius:999px; padding:.6rem 2.2rem .6rem .9rem}
+    .select:after{content:"▾"; position:absolute; right:.8rem; top:50%; transform:translateY(-50%); color:#aaa; pointer-events:none}
+
+    /* Grid */
+    .grid{display:grid; grid-template-columns:repeat(3,1fr); gap:1rem; padding:1rem 0 var(--section-space)}
+    .card{background:linear-gradient(180deg, rgba(26,26,46,.6), rgba(10,10,20,.6)); border:1px solid rgba(255,255,255,.08); border-radius:20px; padding:1rem; box-shadow:var(--shadow-card); display:flex; flex-direction:column; gap:.8rem; min-height:150px; transition:transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease)}
+    .card:hover{transform:translateY(-4px); box-shadow:0 10px 28px rgba(0,0,0,.35)}
+    .card h3{font-family:Poppins, Inter, sans-serif; font-size:1.1rem; margin:.2rem 0; letter-spacing:-.01em}
+    .meta{display:flex; gap:.8rem; flex-wrap:wrap; color:var(--clr-text-2); font-size:.9rem}
+    .pill{display:inline-flex; align-items:center; gap:.4rem; border:1px solid rgba(255,255,255,.12); border-radius:999px; padding:.25rem .55rem}
+    .icon{inline-size:1.05rem; block-size:1.05rem; border-radius:.4rem; background:linear-gradient(90deg,var(--clr-grad-a),var(--clr-grad-b)); box-shadow:0 0 12px rgba(76,63,255,.35)}
+
+    .card .row{margin-top:auto; display:flex; align-items:center; justify-content:space-between; gap:.6rem}
+    .btns{display:flex; gap:.45rem; flex-wrap:wrap}
+    .ghost{background:rgba(20,20,38,.6); text-decoration: none; border:1px solid rgba(255,255,255,.1); color:#fff; padding:.55rem .8rem; border-radius:12px; display:inline-flex; align-items:center; gap:.45rem; cursor:pointer; transition:transform .2s var(--ease), background .2s var(--ease)}
+    .ghost:hover{transform:translateY(-1px); background:rgba(35,35,58,.8)}
+
+    /* Empty state */
+    .empty{display:grid; place-items:center; padding:6rem 1rem; text-align:center; color:var(--clr-text-2); border:1px dashed rgba(255,255,255,.12); border-radius:24px}
+
+    /* Upload form (empty state) */
+    .upload-form{display:grid; gap:.6rem; margin:1rem auto 1.2rem; width:min(520px,100%); text-align:left}
+    .upload-form .label{font-size:.9rem; color:var(--clr-text-2)}
+    .upload-form .field{display:flex; align-items:center; gap:.5rem; background:#202030; border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:.6rem .8rem}
+    .upload-form input[type="text"]{flex:1; background:transparent; border:0; outline:0; color:#fff; padding:.4rem}
+    .upload-form input[type="file"]{width:100%; color:#ddd}
+    .upload-form .hint{font-size:.85rem; color:var(--clr-text-2)}
+
+    /* Modal */
+    .modal{position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.4); z-index:50}
+    .modal.open{display:flex}
+    .modal-card{background:linear-gradient(180deg, rgba(26,26,46,.95), rgba(10,10,20,.95)); border:1px solid rgba(255,255,255,.1); border-radius:20px; padding:1.2rem; width:min(520px,calc(100vw - 2rem)); box-shadow:0 20px 60px rgba(0,0,0,.6)}
+    .modal-card h3{margin:.2rem 0 .4rem; font-family:Poppins, Inter, sans-serif}
+    .modal-actions{display:flex; justify-content:flex-end; gap:.6rem; margin-top:1rem}
+
+    /* Toast */
+    .toast{position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:rgba(20,20,38,.9); color:#fff; border:1px solid rgba(255,255,255,.12); border-radius:999px; padding:.6rem .9rem; display:none; z-index:60}
+    .toast.show{display:block; animation:fadeToast .2s var(--ease)}
+    @keyframes fadeToast{from{opacity:0; transform:translate(-50%, 10px)} to{opacity:1; transform:translate(-50%, 0)}}
+
+    footer{padding:2rem var(--pad-desktop); color:var(--clr-text-2); text-transform:uppercase; letter-spacing:.06em; font-size:.85rem; text-align:right; border-top:1px solid rgba(255,255,255,.08)}
+
+    /* Responsive */
+    @media (max-width: 960px){.grid{grid-template-columns:1fr 1fr} .head{align-items:start; flex-direction:column}}
+    @media (max-width: 600px){.wrap{padding:0 var(--pad-mobile)} .grid{grid-template-columns:1fr}}
+
+    @media (prefers-reduced-motion: reduce){*{animation:none!important; transition:none!important}}
+  </style>
+</head>
+<body>
+  <div class="stars"></div>
+  <header>
+    <div class="nav wrap">
+      <a class="brand" href="#" aria-label="Cosmic Home">
+        <span class="logo" aria-hidden="true"></span> Cosmic
+      </a>
+      <div class="actions">
+        <button id="newDoc" class="btn" aria-label="Upload new document">New</button>
+        <button id="settings" class="btn secondary" aria-label="Settings">Settings</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="head">
+      <div class="title">
+        <h1>My Documents</h1>
+        <p>All your PDFs in one elegant space. Chat, edit, download, or delete in a click.</p>
+      </div>
+      <div class="toolbar" role="region" aria-label="Documents toolbar">
+        <div class="field" role="search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m21 21-3.8-3.8M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Z" stroke="rgba(255,255,255,.6)" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <input id="search" type="search" placeholder="Search documents…" aria-label="Search documents"/>
+        </div>
+        <div class="select">
+          <select id="sort" aria-label="Sort documents">
+            <option value="updated_desc">Recent</option>
+            <option value="updated_asc">Oldest</option>
+            <option value="title_asc">Title A→Z</option>
+            <option value="title_desc">Title Z→A</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <section id="list" aria-live="polite">
+      <div id="empty" class="empty" hidden>
+        <div>
+          <h2 style="font-family:Poppins, Inter, sans-serif; margin:.2rem 0 0">Your Documents</h2>
+          <p style="margin:.3rem 0 1rem">Upload your first PDF to get started. Your files stay private.</p>
+
+          <form id="uploadForm" class="upload-form" method="post" enctype="multipart/form-data" hidden>
+            {% csrf_token %}
+            <label class="label" for="newTitle">Title</label>
+            <div class="field">
+              <input id="newTitle" name="title" type="text" placeholder="Enter document title" aria-label="PDF title" />
+            </div>
+            <label class="label" for="newFile">Choose PDF</label>
+            <div class="field">
+              <input id="newFile" name="file" type="file" accept="application/pdf" aria-label="Choose a PDF file" />
+            </div>
+            <div class="hint">PDF only. Your file stays private.</div>
+            <button class="btn" id="emptyNew" type="submit">Upload a PDF</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Static, server-rendered cards (no JS generation) -->
+      <div id="grid" class="grid" role="list">
+
+        <!-- PDF Cards -->
+        {% for d in documents %}
+        <article class="card" role="listitem" data-id="d1">
+          <h3 title="{{ d.title|default:d.file.name }}">{{ d.title|default:d.file.name }}</h3>
+          <div class="meta">
+            <span class="pill"><span class="icon" aria-hidden="true"></span> <span class="size">1.74 MB</span></span>
+            <span class="pill">Updated <span class="updated">—</span></span>
+          </div>
+          <div class="row">
+            <span class="muted">PDF</span>
+            <div class="btns">
+              <a class="ghost" data-action="chat" aria-label="Chat" href="{% url 'doc_chat' d.pk %}"> 
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17.5 3 21V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4H9.5" stroke="rgba(255,255,255,.85)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Chat
+              </a>
+              <a class="ghost" data-action="edit" aria-label="Edit" href="{% url 'doc_edit' d.pk %}"> 
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20h9" stroke="rgba(255,255,255,.85)" stroke-width="1.6" stroke-linecap="round"/><path d="m16.5 3.9 3.6 3.6-9.6 9.6-4.4 1 1-4.4 9.6-9.6Z" stroke="rgba(255,255,255,.85)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Edit
+              </a>
+              <a class="ghost" data-action="download" aria-label="Download" href="{{ d.file.url }}"> 
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v10m0 0 4-4m-4 4-4-4" stroke="rgba(255,255,255,.85)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 21H4" stroke="rgba(255,255,255,.7)" stroke-width="1.6" stroke-linecap="round"/></svg>
+                Download
+              </a>
+              <a class="ghost" data-action="delete" aria-label="Delete" href="{% url 'doc_delete' d.pk %}"> 
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" stroke="rgba(255,255,255,.85)" stroke-width="1.6" stroke-linecap="round"/><path d="M10 11v6M14 11v6" stroke="rgba(255,255,255,.7)" stroke-width="1.6" stroke-linecap="round"/></svg>
+                Delete
+              </a>
+            </div>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- Dev Tests -->
+    <section class="wrap" id="tests">
+      <div class="card">
+        <h3>Developer Tests</h3>
+        <p class="muted">Use this to verify core functions and UI hooks after edits.</p>
+        <button id="runTests" class="btn secondary">Run Tests</button>
+        <pre id="testOutput" class="muted" style="white-space:pre-wrap; margin-top:.8rem"></pre>
+      </div>
+    </section>
+  </main>
+
+  <footer>© <span id="year"></span> Cosmic • Secure & Elegant</footer>
+
+  <!-- Delete Modal -->
+  <div id="modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-desc">
+    <div class="modal-card">
+      <h3 id="modal-title">Delete document?</h3>
+      <p id="modal-desc" class="muted">This action can’t be undone. The document and its chat history will be removed.</p>
+      <div class="modal-actions">
+        <button id="cancelDel" class="btn secondary">Cancel</button>
+        <button id="confirmDel" class="btn">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // ===== UTILITIES & STATE =====
+    const yearEl = document.getElementById('year'); yearEl.textContent = new Date().getFullYear();
+
+    function uid(){ return Math.random().toString(36).slice(2,10) }
+    function now(){ return new Date().toISOString() }
+    function formatBytes(bytes){ if(bytes===0) return '0 B'; const k=1024, sizes=['B','KB','MB','GB']; const i = Math.floor(Math.log(bytes)/Math.log(k)); return (bytes/Math.pow(k,i)).toFixed(2)+' '+sizes[i]; }
+    function timeAgo(iso){ const d=new Date(iso); const s=(Date.now()-d.getTime())/1000; if(s<60) return 'just now'; const m=s/60; if(m<60) return Math.floor(m)+'m ago'; const h=m/60; if(h<24) return Math.floor(h)+'h ago'; const dd=h/24; if(dd<30) return Math.floor(dd)+'d ago'; return d.toLocaleDateString(); }
+    function stripExt(name){ return (name||'').replace(/\.[^/.]+$/, ''); }
+
+    const grid = document.getElementById('grid');
+    const empty = document.getElementById('empty');
+    const toast = document.getElementById('toast');
+
+    // Build docs array from static HTML (source of truth)
+    function docsFromDOM(){
+      return Array.from(grid.querySelectorAll('.card')).map(card=>({
+        id: card.dataset.id,
+        title: card.dataset.title,
+        size: Number(card.dataset.size||0),
+        updated: card.dataset.updated
+      }));
+    }
+    let docs = docsFromDOM();
+    let toDelete = null; // holds card element
+
+    // Hydrate meta (timeAgo) from data-updated
+    function hydrateMeta(){
+      grid.querySelectorAll('.card').forEach(card=>{
+        const span = card.querySelector('.updated');
+        const sizeEl = card.querySelector('.size');
+        if(span){ span.textContent = timeAgo(card.dataset.updated); }
+        if(sizeEl && (!sizeEl.dataset.hydrated)){
+          // Keep the initial text, but ensure consistent formatting if needed
+          const s = Number(card.dataset.size||0); if(s>0){ sizeEl.textContent = formatBytes(s); sizeEl.dataset.hydrated = '1'; }
+        }
+      });
+      empty.hidden = grid.children.length > 0;
+    }
+
+    // Toast
+    function toastMsg(msg){ toast.textContent = msg; toast.classList.add('show'); setTimeout(()=> toast.classList.remove('show'), 1500); }
+    function simulate(action, d){ toastMsg(`${action} “${d.title}”`); }
+
+    // Event delegation for card actions
+    grid.addEventListener('click', (e)=>{
+      const btn = e.target.closest('button.ghost');
+      if(!btn) return;
+      const card = e.target.closest('.card');
+      const id = card.dataset.id; const doc = docs.find(x=>x.id===id);
+      const action = btn.dataset.action;
+      if(action==='chat'){ simulate('Opening chat for', doc); }
+      if(action==='download'){
+        const content = `Demo PDF placeholder for ${doc.title}\nSize: ${formatBytes(doc.size)}\nUpdated: ${new Date(doc.updated).toLocaleString()}`;
+        const blob = new Blob([content], {type:'text/plain'});
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = doc.title.replace(/[^\w\-]+/g,'_')+'.txt'; a.click();
+        setTimeout(()=> URL.revokeObjectURL(a.href), 1000);
+        toastMsg('Downloading…');
+      }
+      if(action==='edit'){
+        const titleEl = card.querySelector('h3');
+        const input = document.createElement('input'); input.type='text'; input.value=doc.title; input.style.width='100%'; input.style.font='inherit'; input.style.padding='.3rem .5rem'; input.style.borderRadius='8px';
+        input.style.border='1px solid rgba(255,255,255,.15)'; input.style.background='#202030'; input.style.color='#fff';
+        titleEl.replaceWith(input); input.focus(); input.select();
+        const commit = ()=>{ const v=input.value.trim()||doc.title; doc.title=v; card.dataset.title=v; const h3=document.createElement('h3'); h3.textContent=v; h3.title=v; input.replaceWith(h3); toastMsg('Title updated'); };
+        input.addEventListener('keydown', ev=>{ if(ev.key==='Enter') commit(); if(ev.key==='Escape'){ const h3=document.createElement('h3'); h3.textContent=doc.title; h3.title=doc.title; input.replaceWith(h3);} });
+        input.addEventListener('blur', commit);
+      }
+      if(action==='delete'){
+        toDelete = card; document.getElementById('modal').classList.add('open'); document.getElementById('confirmDel').focus();
+      }
+    });
+
+    // Delete modal
+    document.getElementById('cancelDel').addEventListener('click', ()=>{ document.getElementById('modal').classList.remove('open'); toDelete=null; })
+    document.getElementById('confirmDel').addEventListener('click', ()=>{
+      if(!toDelete) return; const id=toDelete.dataset.id; docs = docs.filter(d=> d.id!==id); toDelete.remove(); toDelete=null; document.getElementById('modal').classList.remove('open'); hydrateMeta(); toastMsg('Document deleted');
+    })
+    document.getElementById('modal').addEventListener('click', (e)=>{ if(e.target.id==='modal'){ e.currentTarget.classList.remove('open'); toDelete=null; }})
+    window.addEventListener('keydown', (e)=>{ if(e.key==='Escape' && document.getElementById('modal').classList.contains('open')){ document.getElementById('modal').classList.remove('open'); toDelete=null; }})
+
+    // Search & sort (operate on existing cards only)
+    const search = document.getElementById('search');
+    const sortSel = document.getElementById('sort');
+
+    function applyFilters(){
+      const q = (search.value||'').toLowerCase();
+      const cards = Array.from(grid.children);
+      for(const card of cards){
+        const hit = (card.dataset.title||'').toLowerCase().includes(q);
+        card.style.display = hit ? '' : 'none';
+      }
+      // Empty state if none visible
+      const anyVisible = cards.some(c => c.style.display !== 'none');
+      empty.hidden = anyVisible;
+    }
+
+    function applySort(){
+      const value = sortSel.value;
+      const cards = Array.from(grid.children).filter(c=>c.style.display !== 'none');
+      cards.sort((a,b)=>{
+        switch(value){
+          case 'updated_asc': return new Date(a.dataset.updated) - new Date(b.dataset.updated);
+          case 'title_asc': return a.dataset.title.localeCompare(b.dataset.title);
+          case 'title_desc': return b.dataset.title.localeCompare(a.dataset.title);
+          default: return new Date(b.dataset.updated) - new Date(a.dataset.updated);
+        }
+      });
+      for(const c of cards){ grid.appendChild(c); }
+    }
+
+    search.addEventListener('input', ()=>{ applyFilters(); applySort(); });
+    sortSel.addEventListener('change', applySort);
+
+    // New doc (demo) — DOES NOT TOUCH THE LIST
+    function addDoc(title, size){
+      // Only save to memory; do not display in the list (per requirement)
+      const id = uid(); const finalSize = (typeof size==='number' && size>0)? size : Math.floor(Math.random()*2_000_000)+200_000;
+      docs.unshift({id, title, size:finalSize, updated: now()});
+      toastMsg('Document uploaded');
+    }
+    document.getElementById('newDoc').addEventListener('click', ()=>{
+      const t = prompt('New document title:','Untitled Document'); if(t){ addDoc(t); }
+    });
+
+    // Empty-state inline upload flow — also DOES NOT TOUCH THE LIST
+    const uploadForm = document.getElementById('uploadForm');
+    const newTitleInput = document.getElementById('newTitle');
+    const newFileInput = document.getElementById('newFile');
+    document.getElementById('emptyNew').addEventListener('click', ()=>{
+      if(uploadForm.hidden){ uploadForm.hidden=false; newTitleInput?.focus(); return; }
+      const file = newFileInput?.files?.[0];
+      if(!file){ toastMsg('Please choose a PDF file'); newFileInput?.focus(); return; }
+      if(file && file.type && file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')){ toastMsg('Only PDF files are supported'); newFileInput.value=''; return; }
+      const title = (newTitleInput?.value?.trim()) || stripExt(file.name) || 'Untitled Document';
+      addDoc(title, file.size||undefined);
+      // Reset form
+      if(newTitleInput) newTitleInput.value='';
+      if(newFileInput) newFileInput.value='';
+      uploadForm.hidden = true; // keep empty state visible if nothing in grid
+    });
+    if(newFileInput){ newFileInput.addEventListener('change', ()=>{ const f=newFileInput.files?.[0]; if(f && (!newTitleInput || !newTitleInput.value.trim())){ if(newTitleInput) newTitleInput.value = stripExt(f.name); } }); }
+
+    // Initial hydrate
+    hydrateMeta(); applyFilters(); applySort();
+
+    // ===== LIGHT TESTS =====
+    const runBtn = document.getElementById('runTests');
+    const out = document.getElementById('testOutput');
+
+    function assert(name, pass, detail=''){ return `${pass ? '✅' : '❌'} ${name}${detail ? ' — '+detail : ''}`; }
+
+    function runTests(){
+      const lines = [];
+      try {
+        // Pure function tests
+        lines.push(assert('stripExt basic', stripExt('file.pdf')==='file'));
+        lines.push(assert('stripExt multi-dot', stripExt('report.v1.final.PDF')==='report.v1.final'));
+        lines.push(assert('formatBytes 0', formatBytes(0)==='0 B'));
+        lines.push(assert('formatBytes 1 KB', formatBytes(1024).startsWith('1.00')));
+        const oneMinAgo = new Date(Date.now()-61*1000).toISOString();
+        lines.push(assert('timeAgo minute', /m ago$/.test(timeAgo(oneMinAgo))));
+
+        // DOM existence tests
+        lines.push(assert('#emptyNew exists', !!document.getElementById('emptyNew')));
+        lines.push(assert('#uploadForm exists', !!document.getElementById('uploadForm')));
+        lines.push(assert('grid has static cards', document.querySelectorAll('#grid .card').length>=1));
+
+        // Click toggles upload form visible
+        const before = uploadForm.hidden;
+        document.getElementById('emptyNew').click();
+        const after = uploadForm.hidden;
+        lines.push(assert('Upload form toggles visible on click', before !== after));
+        // restore state by clicking again
+        document.getElementById('emptyNew').click();
+
+        // Ensure addDoc does NOT mutate DOM
+        const cardsBefore = document.querySelectorAll('#grid .card').length;
+        addDoc('Test Doc', 123456);
+        const cardsAfter = document.querySelectorAll('#grid .card').length;
+        lines.push(assert('addDoc does not change card count', cardsBefore === cardsAfter));
+      } catch (e){
+        lines.push('❌ Test harness crashed: ' + (e && e.message ? e.message : e));
+      }
+      out.textContent = lines.join('\n');
+    }
+
+    runBtn.addEventListener('click', runTests);
+  </script>
+</body>
+</html>
