@@ -109,15 +109,24 @@
     <div></div>
 
     <section id="chat" class="chat" aria-live="polite" aria-label="Chat transcript">
-      <div id="placeholder" class="placeholder">Start chatting about your PDF…</div>
-
-      <!-- Example seeded messages (optional). Keep commented by default. -->
-      <!--
-      <div class="msg ai">
-        <div class="avatar ai">AI</div>
-        <div class="bubble">Hi! Ask me anything about <em>research_paper.pdf</em>. I can summarize sections, explain formulas, or extract key facts.</div>
-      </div>
-      -->
+      {% if not chat_history %}
+        <div id="placeholder" class="placeholder">Start chatting about your PDF…</div>
+      {% endif %}
+      {% for msg in chat_history %}
+        {% if msg.role == "human" %}
+          <div class="msg user">
+            <div class="avatar">You</div>
+            <div class="bubble">{{ msg.content }}</div>
+          </div>
+        {% endif %}
+        {% if msg.role == "ai" %}
+          <div class="msg ai">
+            <div class="avatar ai">AI</div>
+            <div class="bubble"> {{ msg.content }}</div>
+          </div>
+        {% endif %}
+      {% endfor %}
+     
     </section>
 
     <form id="composer" class="composer" autocomplete="off" action="{% url 'doc_chat_ask' document.pk %}" method="post">
