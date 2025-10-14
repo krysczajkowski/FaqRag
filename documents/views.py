@@ -97,7 +97,7 @@ class ChatPageView(LoginRequiredMixin, DetailView):
         chat_session, created = ChatSession.objects.get_or_create(
             user=self.request.user, 
             document=doc,
-            title = 'title'
+            defaults={'title': 'title'}
         )
         session_id = chat_session.pk
         django_chat_history = DjangoChatMessageHistory(session_id).messages
@@ -121,8 +121,10 @@ class ChatAskView(LoginRequiredMixin, View):
         doc = get_object_or_404(Document, user=request.user, pk=pk)
         message = request.POST.get("message", "").strip()
 
+        print(f"Message: {message}")
+
         if len(message) > 4000 or len(message) < 2:
-            return HttpResponseBadRequest("Message is too long")
+            return HttpResponseBadRequest("Message is too long or too short.")
         if not message:
             return HttpResponseBadRequest("Message doesn't exist.")
         
