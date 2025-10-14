@@ -100,7 +100,7 @@
   <header>
     <div class="bar">
       <span class="logo" aria-hidden="true"></span>
-      <div class="crumb" id="docTitle">Chatting with: <strong>research_paper.pdf</strong></div>
+      <div class="crumb" id="docTitle">Chatting with: <strong>{{ document.title|default:document.file.name }}</strong></div>
     </div>
   </header>
 
@@ -131,11 +131,6 @@
   </main>
 
   <script>
-    // === Title from query (?file=...) ===
-    const params = new URLSearchParams(location.search);
-    const fileName = params.get('file') || 'research_paper.pdf';
-    document.getElementById('docTitle').innerHTML = `Chatting with: <strong>${escapeHtml(fileName)}</strong>`;
-
     // === Elements ===
     const chat = document.getElementById('chat');
     const placeholder = document.getElementById('placeholder');
