@@ -3,6 +3,8 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth import authenticate, login
 from django.urls import reverse_lazy
 from django.views.generic import FormView 
+from django.contrib.auth.views import LoginView as DjangoLoginView
+from .forms import LoginForm
 
 # Create your views here.
 class SignUpView(FormView):
@@ -20,3 +22,11 @@ class SignUpView(FormView):
 
         return super().form_valid(form)
     
+
+class LoginView(DjangoLoginView):
+    form_class = LoginForm
+    template_name = "registration/login.html"
+    success_url = reverse_lazy("home")
+    redirect_authenticated_user = True
+
+
